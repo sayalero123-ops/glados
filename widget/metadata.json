@@ -1,0 +1,12 @@
+{
+    "KPackageStructure": "Plasma/Applet",
+    "KPlugin": {
+        "Id": "local.glados",
+        "Name": "GLaDOS",
+        "Description": "Despierta a GLaDOS en la esquina de la pantalla",
+        "Icon": "preferences-desktop-user",
+        "Category": "Utilities",
+        "Version": "1.0"
+    },
+    "X-Plasma-API-Minimum-Version": "6.0"
+}

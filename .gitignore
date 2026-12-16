@@ -1,0 +1,9 @@
+__pycache__/
+# Sale del Portal 2 de cada uno: no se reparte.
+/icono.png
+/widget/contents/ui/tarta.png
+/android/app/src/main/assets/
+/arte/
+*.onnx
+*.webp
+!/docs/*.webp
