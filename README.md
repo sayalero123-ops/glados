@@ -14,7 +14,7 @@ Una asistente para Linux (KDE Plasma) que cuelga de la esquina de la pantalla, c
 - **Actúa en el PC:** temporizadores, notas, programas, búsquedas, volumen, brillo, capturas… Es una lista cerrada, en [`acciones.py`](acciones.py): Claude no puede ejecutar órdenes de terminal.
 - **Wheatley, el becario,** asoma cuando ella habla o piensa demasiado. Púlsalo y la calla a media frase, de un cabezazo.
 - **Portal al móvil.** Toca la pistola, suelta un archivo, un enlace o un texto en el portal azul, y cae en tu Android. Al revés, igual.
-- **Es tu DJ, a su pesar.** Pídele una canción, aunque sea a medias o mal escrita, una de tus listas o una sesión de una hora. La música calla mientras ella habla. Necesita Metrolist y el comando `musica` (ver abajo).
+- **Es tu DJ, a su pesar.** Pídele una canción, aunque sea a medias o mal escrita, una de tus listas o una sesión de una hora. La música calla mientras ella habla. Necesita Metrolist y [musica-escritorio](https://github.com/sayalero123-ops/musica-escritorio), que además le pone una torreta que canta.
 - **Cámaras de pruebas.** Dile que vas a estudiar una hora: te vigila, se burla si abres un juego y al acabar te pone nota.
 
 ## Qué necesitas
@@ -87,7 +87,7 @@ Sin cable funciona por Tailscale, encendido en ambos. El móvil solo atiende a T
 | `render/` | De los modelos de Portal 2 a imágenes |
 | `android/` | La app Portal |
 
-`/canta`, `/skin` y elegir música (`musica`, un mando para Metrolist) dependen de programas personales que no están aquí; sin ellos, avisan de que no los encuentran. Pausar y saltar canciones funciona con cualquier reproductor.
+`/canta` y `/skin` dependen de programas personales que no están aquí; sin ellos, avisan de que no los encuentran. Elegir música necesita [musica-escritorio](https://github.com/sayalero123-ops/musica-escritorio); pausar y saltar canciones funciona con cualquier reproductor.
 
 ## Créditos
 
