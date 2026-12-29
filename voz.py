@@ -10,6 +10,7 @@ import subprocess
 import sys
 import tempfile
 import threading
+import time
 import wave
 from pathlib import Path
 
@@ -44,6 +45,11 @@ def clonc():
 
 class Voz:
     def __init__(self):
+        global acciones
+        import acciones  # aquí: el servidor corre en el entorno de Piper y no lo necesita
+        self._pedidas = set()
+        self._listas = {}  # frases preparadas de antemano: texto -> wav
+        self._hablan, self._parada, self._turnos = 0, False, threading.Lock()
         self._srv = self._son = None
         self._turno = 0
         self._cerrojo = threading.Lock()
@@ -68,11 +74,53 @@ class Voz:
             os.unlink(crudo)
         return final
 
-    def decir(self, texto, al_empezar=lambda duracion: None):
-        """Habla y espera a terminar. Una llamada nueva o callar() la corta."""
+    def _musica(self, orden):
+        r = subprocess.run(["playerctl", "-p", "metrolist", orden], capture_output=True, text=True, timeout=5)
+        return r.stdout.strip()
+
+    def preparar(self, texto):
+        """La deja generada, para que luego no haya silencio antes de hablar."""
+        if texto not in self._pedidas:
+            self._pedidas.add(texto)
+            self._listas[texto] = self.generar(texto)
+
+    def parar_musica(self, esperar=False):
+        with self._turnos:
+            self._hablan += 1
+            try:
+                fin = time.monotonic() + 4  # al cambiar de canción tarda un poco en constar que suena
+                while esperar and self._musica("status") != "Playing" and time.monotonic() < fin:
+                    time.sleep(.1)
+                if self._hablan == 1 and self._musica("status") == "Playing":
+                    self._musica("pause")
+                    self._parada = True
+            except (OSError, subprocess.TimeoutExpired):
+                pass
+
+    def seguir_musica(self, ha_hablado=True):
+        """Al callarse la última voz, sigue la música que paró ella o la que esperaba para empezar."""
+        with self._turnos:
+            self._hablan -= ha_hablado
+            if self._hablan or not (self._parada or acciones.RETENIDA):
+                return
+            self._parada = acciones.RETENIDA = False
+            try:
+                self._musica("play")
+            except (OSError, subprocess.TimeoutExpired):
+                pass
+
+    def decir(self, texto, al_empezar=lambda duracion: None, esperar=False):
+        """Habla y espera a terminar, sin música de fondo. Una llamada nueva o callar() la corta."""
+        self.parar_musica(esperar)
+        try:
+            self._decir(texto, al_empezar)
+        finally:
+            self.seguir_musica()
+
+    def _decir(self, texto, al_empezar):
         self.callar()
         turno = self._turno
-        wav = self.generar(texto)
+        wav = self._listas.pop(texto, None) or self.generar(texto)
         try:
             if turno == self._turno:
                 self._son = subprocess.Popen(["pw-play", wav], stderr=subprocess.DEVNULL)
@@ -89,6 +137,8 @@ class Voz:
 
     def cerrar(self):
         self.callar()
+        while self._listas:
+            os.unlink(self._listas.popitem()[1])
         if self._srv and self._srv.poll() is None:
             self._srv.terminate()
 

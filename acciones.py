@@ -17,11 +17,18 @@ from urllib.parse import quote_plus, urlparse
 DATOS = Path.home() / ".local/share/glados"
 NOTAS = DATOS / "notas.md"
 CANCION = Path.home() / ".local/bin/glados-song"
+MUSICA = Path.home() / ".local/bin/musica"  # mando de Metrolist; sin él, solo pausa y saltos con playerctl
+LISTAS = Path.home() / ".cache/musica-escritorio/listas.json"  # los nombres; los apunta «musica» al leerlas
 CANTANDO = "cantando en otra terminal"
 PROGRAMA = Path(__file__).resolve().parent / "glados.py"
 SKINS = Path.home() / ".local/bin/skin-colores"
 CARPETAS = {"descargas": "DOWNLOAD", "documentos": "DOCUMENTS", "imagenes": "PICTURES", "musica": "MUSIC",
             "videos": "VIDEOS", "escritorio": "DESKTOP", "personal": "HOME"}
+SESION = DATOS / "sesion.json"  # la sesión de DJ en marcha: canciones y lo que dice antes de algunas
+ELEGIR = None  # cerebro pone aquí cómo decidir entre canciones dudosas: f(pedido, candidatas) -> (canción, frase)
+FRASE = ""  # lo que hay que decir en vez de lo pensado, si la canción ha acabado siendo otra
+RETENER = False  # True si va a hablar: la música que ponga espera en pausa a que termine
+RETENIDA = False  # hay música esperando
 AL_CRUZAR = None  # la ventana pone aquí con qué animar lo que entra o sale del móvil: f(entra, cosa)
 AVISO = "glados-aviso-"  # unidades de systemd de los temporizadores: glados-aviso-<cuándo suena>-<azar>
 
@@ -126,6 +133,18 @@ def estado():
             l.append("Temporizadores pendientes:\n" + "\n".join(pendientes))
     except (RuntimeError, OSError, ValueError, subprocess.TimeoutExpired):
         pass
+    try:
+        if s := suena():
+            l.append(s)
+    except (OSError, subprocess.TimeoutExpired):
+        pass
+    if nombres := listas():
+        l.append("Listas de música de la persona: " + " | ".join(nombres))
+    l += gustos()
+    try:
+        l.append("Artistas que más tiene en sus listas: " + ", ".join(json.loads(LISTAS.with_name("artistas.json").read_text())))
+    except (OSError, ValueError):
+        pass
     import pruebas  # aquí, porque pruebas.py usa este módulo
     l += pruebas.resumen()
     if apuntes := notas():
@@ -151,6 +170,79 @@ def _reciente(que):
     if not lista:
         raise ValueError(f"no hay ninguna {llano(que)}")
     return max(lista, key=lambda f: f.stat().st_mtime)
+
+
+def _metrolist(*orden):
+    """Pide algo a Metrolist a través de «musica», que contesta con una línea de JSON."""
+    if not MUSICA.exists():
+        raise ValueError("no encuentro el comando «musica»")
+    r = subprocess.run([str(MUSICA), *map(str, orden)], capture_output=True, text=True, timeout=90,
+                       env=os.environ | {"MUSICA_RETENER": "1" if RETENER else "0"})
+    try:
+        d = json.loads(r.stdout)
+    except ValueError:
+        raise RuntimeError("Metrolist no ha respondido") from None
+    if isinstance(d, dict) and d.get("error"):
+        raise RuntimeError(d["error"])
+    return d
+
+
+def suena():
+    """Lo que suena, para que lo sepa al contestar."""
+    r = subprocess.run(["playerctl", "metadata", "--format", "{{status}}|{{title}}|{{artist}}"], capture_output=True, text=True, timeout=5)
+    estado_, _, cancion = r.stdout.strip().partition("|")
+    if r.returncode or not cancion.strip("|"):
+        return ""
+    return f"Música ({'sonando' if estado_ == 'Playing' else 'en pausa'}): {cancion.replace('|', ', de ')}"
+
+
+def listas():
+    """Nombres de las listas de Metrolist."""
+    try:
+        return json.loads(LISTAS.read_text())
+    except (OSError, ValueError):
+        return []
+
+
+def gustos():
+    """Lo que ha dicho de las canciones, para que elija mejor."""
+    try:
+        g = json.loads((Path.home() / ".local/share/musica-escritorio/gustos.json").read_text())
+    except (OSError, ValueError):
+        return []
+    return [f"{t}: " + " | ".join(f"{c['title']}, de {c['artists']}" for c in g[k][-40:])
+            for k, t in (("gustan", "Canciones que le gustan"), ("vetadas", "Canciones vetadas, no las pongas")) if g.get(k)]
+
+
+def torreta(sale):
+    """Se esconde y vuelve con ella. No espera a que acabe, para no frenar la ventana."""
+    if MUSICA.exists():
+        _lanzar(str(MUSICA), "torreta", "vuelve" if sale else "no")
+
+
+def _puesta():
+    """Lo que toca tras poner música: apuntar si espera a la voz, y sacar la torreta."""
+    global RETENIDA
+    RETENIDA = RETENER
+    try:
+        _metrolist("torreta")  # la que canta: solo sale con lo que pone ella
+    except (RuntimeError, subprocess.TimeoutExpired):
+        pass
+
+
+def _cual(p):
+    """La canción pedida. Si las candidatas no convencen, lo decide Claude, que puede pedir otra búsqueda."""
+    global FRASE
+    r = _metrolist("candidatas", json.dumps(p, ensure_ascii=False))
+    if r["segura"]:
+        return r["lista"][0]
+    if ELEGIR:
+        c, FRASE = ELEGIR(p, r["lista"], lambda otra: _metrolist("candidatas", json.dumps(otra, ensure_ascii=False))["lista"])
+        if c:
+            return c
+    elif r["nota"] >= .5:
+        return r["lista"][0]
+    raise ValueError(r["rechazo"] or "no encuentro esa canción")
 
 
 def _conmutar(destino, orden, nombre):
@@ -218,6 +310,51 @@ def hacer(a):
         orden = {"pausa": "play-pause", "siguiente": "next", "anterior": "previous"}[a["orden"]]
         _ejecutar("playerctl", orden)
         return f"música: {a['orden']}"
+    if tipo == "pinchar":
+        p = {k: " ".join(str(a.get(k) or "").split())[:200] for k in ("titulo", "artista", "busqueda")}
+        if not any(p.values()):
+            raise ValueError("falta qué canción")
+        c = _cual(p)
+        _metrolist("poner", c["video_id"])
+        _puesta()
+        return f"suena {c['title']}, de {c['artists']}"
+    if tipo == "lista":
+        nombre = " ".join(str(a["nombre"]).split())[:200]
+        if not nombre:
+            raise ValueError("falta qué lista")
+        r = _metrolist("lista", ("mezclar " if a.get("mezclar") is True else "") + nombre)
+        _puesta()
+        n = r["canciones"]
+        return f"suena la lista «{r['nombre']}», {n} canci{'ón' if n == 1 else 'ones'}" + (", mezclada" if a.get("mezclar") is True else "")
+    if tipo == "sesion":
+        plan = {"canciones": [{"b": f"{c.get('artista', '')} {c.get('titulo', '')}".strip() or str(c["b"]), "titulo": str(c.get("titulo") or ""), "artista": str(c.get("artista") or ""), "f": " ".join(str(c.get("f") or "").split())[:200]} for c in a["canciones"]],
+                "minutos": max(5, min(240, int(a.get("minutos", 60))))}
+        r = _metrolist("sesion", json.dumps(plan, ensure_ascii=False))
+        r["canciones"][0]["frase"] = ""  # la primera la presenta la propia respuesta
+        SESION.write_text(json.dumps(r["canciones"], ensure_ascii=False))
+        _puesta()
+        return f"sesión de {r['minutos']} min, {len(r['canciones'])} canciones; empieza con {r['canciones'][0]['title']}"
+    if tipo == "vetar":
+        return f"vetada: {_metrolist('vetar')['title']}"
+    if tipo == "perdonar":
+        fuera = _metrolist("perdonar", str(a["busqueda"]))
+        if not fuera:
+            raise ValueError("no hay ninguna vetada con ese nombre")
+        return "ya no está vetada: " + ", ".join(c["title"] for c in fuera)
+    if tipo == "mas_como_esta":
+        return f"apuntado que gusta, y sigue con parecidas a {_metrolist('mas')['title']}"
+    if tipo == "guardar_cancion":
+        c = _metrolist("guardar")
+        return f"guardada en «Guardadas»: {c['title']}"
+    if tipo == "dormir_musica":
+        m = int(a["minutos"])
+        _metrolist("dormir", m)
+        return f"la música se para en {m} min" if m else "la música ya no se para sola"
+    if tipo == "volumen_musica":
+        return f"música al {_metrolist('volumen', int(a['porcentaje']))['volumen']} %"
+    if tipo == "explicito":
+        r = _metrolist("explicito", {"ocultar": "ocultar", "mostrar": "mostrar"}[a["orden"]])
+        return "contenido explícito " + ("oculto" if r["oculto"] else "permitido")
     if tipo == "nota":
         DATOS.mkdir(parents=True, exist_ok=True)
         with NOTAS.open("a") as f:

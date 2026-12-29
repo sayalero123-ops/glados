@@ -14,6 +14,7 @@ Una asistente para Linux (KDE Plasma) que cuelga de la esquina de la pantalla, c
 - **Actúa en el PC:** temporizadores, notas, programas, búsquedas, volumen, brillo, capturas… Es una lista cerrada, en [`acciones.py`](acciones.py): Claude no puede ejecutar órdenes de terminal.
 - **Wheatley, el becario,** asoma cuando ella habla o piensa demasiado. Púlsalo y la calla a media frase, de un cabezazo.
 - **Portal al móvil.** Toca la pistola, suelta un archivo, un enlace o un texto en el portal azul, y cae en tu Android. Al revés, igual.
+- **Es tu DJ, a su pesar.** Pídele una canción, aunque sea a medias o mal escrita, una de tus listas o una sesión de una hora. La música calla mientras ella habla. Necesita Metrolist y el comando `musica` (ver abajo).
 - **Cámaras de pruebas.** Dile que vas a estudiar una hora: te vigila, se burla si abres un juego y al acabar te pone nota.
 
 ## Qué necesitas
@@ -67,6 +68,7 @@ Sin cable funciona por Tailscale, encendido en ambos. El móvil solo atiende a T
 ## Privacidad
 
 - A Claude le llega lo que escribes, los últimos 15 turnos de conversación, tus notas y temporizadores, los resultados de tus cámaras de pruebas, la lista de programas instalados y datos básicos del PC (hora, batería, carga, disco).
+- También lo que está sonando en cualquier reproductor. Si usas Metrolist con `musica`, además los nombres de tus listas, tus artistas más repetidos y las canciones que te gustan o has vetado.
 - La voz se genera en local. Los archivos del portal van directos de un aparato al otro.
 - Las cámaras de pruebas miran el nombre del programa que tienes delante, y solo durante la prueba. Con `/titulos` miran también el título del navegador, que ni se guarda ni se envía.
 
@@ -80,11 +82,12 @@ Sin cable funciona por Tailscale, encendido en ambos. El móvil solo atiende a T
 | `dibujo.py`, `wheatley.py`, `portal.py` | Lo que se ve |
 | `movil.py` | El lado del PC del portal |
 | `voz.py` | Voz con Piper |
+| `sesion.py` | La sesión de DJ |
 | `pruebas.py`, `ventanas.py` | Cámaras de pruebas |
 | `render/` | De los modelos de Portal 2 a imágenes |
 | `android/` | La app Portal |
 
-`/canta` y `/skin` dependen de programas personales que no están aquí; sin ellos, avisan de que no los encuentran.
+`/canta`, `/skin` y elegir música (`musica`, un mando para Metrolist) dependen de programas personales que no están aquí; sin ellos, avisan de que no los encuentran. Pausar y saltar canciones funciona con cualquier reproductor.
 
 ## Créditos
 

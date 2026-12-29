@@ -122,7 +122,7 @@ def terminal(args):
             print(__doc__.strip())
             return 2
         try:
-            texto, hechas = cerebro.preguntar(pregunta)
+            texto, hechas = cerebro.preguntar(pregunta, hablara=hablar)
         except RuntimeError as e:
             print(f"Error: {e}", file=sys.stderr)
             return 1
@@ -165,6 +165,7 @@ def escritorio():
 
     import dibujo
     from capa import anclar
+    from sesion import Sesion
     from portal import LADO, Pieza, Pistola, Portales
     from ventanas import Ventanas
     from wheatley import Wheatley
@@ -263,6 +264,9 @@ def escritorio():
             self.vigila, self.visita = None, False  # visita: ha salido sola y se irá sola
             self.ventanas = Ventanas(self)
             self.ventanas.cambio.connect(lambda *w: self.vigila and self.vigila.ventana(*w))
+            self.sesion = Sesion(self, self.voz.preparar)
+            self.sesion.toca.connect(self.presentar)
+            QTimer(self, interval=1000, timeout=self.sesion.mirar).start()
             QTimer(self, interval=1000, timeout=self.prueba).start()
             app.installEventFilter(self)
 
@@ -279,6 +283,11 @@ def escritorio():
             self.portales.paso()
             self.pistola.paso()
             t, w = time.monotonic(), self.wheatley
+            m = self.ojo.meta - self.ojo.mira
+            quieta = self.ojo.modo == "reposo" and abs(m.x()) + abs(m.y()) < .04 and w.estado == "fuera" \
+                and not self.portales.vivo() and t - self.ojo.golpeada > 3 and t - self.pistola.disparo > 1
+            if self.ojo.reloj.interval() != (ritmo := 90 if quieta else 33):  # en reposo no hace falta tanta fluidez
+                self.ojo.reloj.setInterval(ritmo)
             habla = self.ojo.modo == "habla" and t - self.t_habla > 1.2
             w.asomar(not self.saliendo and (habla or self.ocupada and t - self.t_piensa > 4))
             antes = w.cuerpo()
@@ -306,6 +315,7 @@ def escritorio():
 
         def mover(self, entrar):
             self.saliendo = not entrar
+            cerebro.acciones.torreta(entrar)
             self.entrada.stop()
             self.entrada.setDuration(650 if entrar else 300)
             self.entrada.setEasingCurve(QEasingCurve.OutBack if entrar else QEasingCurve.InCubic)
@@ -343,7 +353,7 @@ def escritorio():
                 self.comando(texto)
                 return
             self.pregunta = texto
-            self.pedir(lambda: cerebro.preguntar(texto))
+            self.pedir(lambda: cerebro.preguntar(texto, hablara=not MUDO.exists()))
 
         def pedir(self, trabajo):
             """trabajo: lo que tarda, en otro hilo; devuelve (texto, [líneas de datos])."""
@@ -413,25 +423,30 @@ def escritorio():
 
         def respuesta(self, n, texto, hechas):
             if n != self.n:
+                self.voz.seguir_musica(False)
                 return  # la han callado justo al terminar
             self.ocupada, self.ojo.modo = False, "reposo"
             self.hablando = False
             self.escribir("\n".join(filter(None, [texto, *hechas])), self.pregunta)
+            if self.saliendo or not (self.isVisible() or self.foto):
+                cerebro.acciones.torreta(False)  # puso música y se escondió antes de contestar
             if not texto:
+                self.voz.seguir_musica(False)
                 return
             cantando = any(cerebro.acciones.CANTANDO in h for h in hechas)
             if MUDO.exists() or not (self.isVisible() or self.foto) or self.saliendo or cantando:  # no se pisa con la canción
+                self.voz.seguir_musica(False)
                 return
             self.hechas = "".join("\n" + h for h in hechas)
             self.hablar(texto)
 
-        def hablar(self, texto):
+        def hablar(self, texto, esperar=False):
             n = self.n
             self.hablando, self.dicho = True, texto
 
             def tarea():
                 try:
-                    self.voz.decir(texto, lambda dura: self.modo.emit(n, "habla", dura))
+                    self.voz.decir(texto, lambda dura: self.modo.emit(n, "habla", dura), esperar)
                 except Exception as e:
                     print(f"Voz: {e}", file=sys.stderr)
                 try:
@@ -441,6 +456,7 @@ def escritorio():
             threading.Thread(target=tarea, daemon=True).start()
 
         def error(self, n, texto):
+            self.voz.seguir_musica(False)
             if n != self.n:
                 return
             self.hablando = False
@@ -571,6 +587,17 @@ def escritorio():
             if not self.hablando and not MUDO.exists() and self.isVisible():
                 self.n += 1
                 self.hablar(dice)
+
+        def presentar(self, frase):
+            """Una canción de la sesión. Lo dice aunque esté escondida, como en la radio."""
+            if self.ocupada or self.hablando:
+                return
+            self.pregunta = self.hechas = ""
+            if self.isVisible():
+                self.escribir(frase)
+            if not MUDO.exists():
+                self.n += 1
+                self.hablar(frase, esperar=True)
 
         def cruzar(self, entra, x):
             """Lo que se pide hablando o con un comando: se anima igual."""
@@ -750,7 +777,9 @@ def escritorio():
         c.deleteLater()
     srv.newConnection.connect(llega)
     srv.listen(CANAL)
+    app.aboutToQuit.connect(lambda: cerebro.acciones.torreta(False))
     app.aboutToQuit.connect(v.voz.cerrar)
+    app.aboutToQuit.connect(v.sesion.parar)
     app.aboutToQuit.connect(lambda: v.vigila and (v.vigila.guardar(), v.ventanas.parar()))
     vigia = movil.Vigia(v.llega.emit)
     vigia.start()

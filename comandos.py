@@ -19,6 +19,10 @@ AYUDA = """/prueba 45 estudiar · /prueba · /fin
 /brillo 60 · /skin nombre
 /bluetooth activar (o apagar)
 /musica pausa (siguiente, anterior)
+/pon artista y canción · /guarda
+/lista nombre · /mezcla nombre · /listas
+/veta · /perdona título · /mas · /gustos
+/duerme 20 (para la música)
 /dado (o 20) · /elige pizza, pasta
 /estado · /bloquear · /suspender
 /calla · /mudo · /olvidar"""
@@ -62,6 +66,10 @@ def ejecutar(linea):
         return acciones.estado()
     if orden == "notas":
         return "\n".join(acciones.notas()) or "No hay notas."
+    if orden == "listas":
+        return "\n".join(p["name"] for p in acciones._metrolist("listas")) or "No hay listas."
+    if orden == "gustos":
+        return "\n".join(acciones.gustos()) or "Aún no sé nada de tus gustos. Usa /mas o /veta con una canción sonando."
     if orden == "pendientes":
         return "\n".join(acciones.lista_temporizadores()) or "No hay temporizadores pendientes."
     if orden == "prueba":
@@ -115,6 +123,14 @@ def ejecutar(linea):
         "micro": lambda: {"tipo": "microfono"},
         "bluetooth": lambda: {"tipo": "bluetooth", "orden": pide("activar o apagar")},
         "musica": lambda: {"tipo": "musica", "orden": resto or "pausa"},
+        "pon": lambda: {"tipo": "pinchar", "busqueda": pide("qué canción")},
+        "lista": lambda: {"tipo": "lista", "nombre": pide("el nombre de la lista")},
+        "mezcla": lambda: {"tipo": "lista", "nombre": pide("el nombre de la lista"), "mezclar": True},
+        "veta": lambda: {"tipo": "vetar"},
+        "perdona": lambda: {"tipo": "perdonar", "busqueda": pide("qué canción")},
+        "mas": lambda: {"tipo": "mas_como_esta"},
+        "guarda": lambda: {"tipo": "guardar_cancion"},
+        "duerme": lambda: {"tipo": "dormir_musica", "minutos": segundos(pide("el tiempo").lower()) // 60},
         "canta": lambda: {"tipo": "cantar"},
         "skin": lambda: {"tipo": "skin", "nombre": resto},
         "bloquear": lambda: {"tipo": "bloquear"},
