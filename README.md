@@ -92,3 +92,7 @@ Sin cable funciona por Tailscale, encendido en ambos. El móvil solo atiende a T
 ## Créditos
 
 Proyecto de fans, sin relación con Valve ni con Anthropic. Portal, GLaDOS, Wheatley y sus diseños son de Valve. La voz es el modelo de Piper [`es_ES-glados-medium`](https://huggingface.co/csukuangfj/vits-piper-es_ES-glados-medium), de la comunidad, y se descarga aparte. En el vídeo, el lado del PC se grabó sobre un fondo neutro y la notificación del móvil está dibujada.
+
+## Licencia
+
+El código, con licencia [MIT](LICENSE). No cubre lo que es de Valve (tampoco lo que se ve de Portal 2 en `docs/`), ni la voz de Piper, ni el Gradle Wrapper de `android/`, que es de Gradle con licencia Apache 2.0.
