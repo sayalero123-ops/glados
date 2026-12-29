@@ -95,4 +95,6 @@ Proyecto de fans, sin relación con Valve ni con Anthropic. Portal, GLaDOS, Whea
 
 ## Licencia
 
-El código, con licencia [MIT](LICENSE). No cubre lo que es de Valve (tampoco lo que se ve de Portal 2 en `docs/`), ni la voz de Piper, ni el Gradle Wrapper de `android/`, que es de Gradle con licencia Apache 2.0.
+© 2026 sayalero123-ops. Con licencia [CC BY-NC-SA 4.0](LICENSE): puedes usarlo, cambiarlo y compartirlo **sin fines comerciales**, citando el origen y con tus cambios bajo la misma licencia.
+
+La carpeta `render/` va aparte, con [GPL 3.0 o posterior](render/LICENSE), porque usa Blender. Tampoco cubre lo que es de Valve (ni lo que se ve de Portal 2 en `docs/`), ni la voz de Piper, ni el Gradle Wrapper de `android/`, que es de Gradle con licencia Apache 2.0.
